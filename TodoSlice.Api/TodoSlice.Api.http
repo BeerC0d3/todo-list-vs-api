@@ -1,0 +1,204 @@
+@baseUrl = http://localhost:5113
+
+### Variables de trabajo (se actualizan tras ejecutar los requests con nombre)
+@token = {{loginAdmin.response.body.accessToken}}
+@refreshToken = {{loginAdmin.response.body.refreshToken}}
+@userToken = {{loginUser.response.body.accessToken}}
+@userRefreshToken = {{loginUser.response.body.refreshToken}}
+
+### IDs de ejemplo (reemplazar o capturar desde las respuestas)
+@rolId = {{crearRol.response.body.id}}
+@permisoId1 = 00000000-0000-0000-0000-000000000001
+@permisoId2 = 00000000-0000-0000-0000-000000000002
+@usuarioId = 00000000-0000-0000-0000-000000000000
+@todoId = {{crearTodo.response.body.id}}
+
+# ==============================================================================
+# 1. AUTH (/api/auth)
+# ==============================================================================
+
+### 1.1 Registrar nuevo usuario (rol por defecto: User)
+# @name registerUser
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{
+  "nombre": "Ana García",
+  "email": "ana.garcia@todoslice.dev",
+  "password": "Password123!"
+}
+
+### 1.2 Login Administrador (sembrado por DatabaseSeeder en Development)
+# @name loginAdmin
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@todoslice.dev",
+  "password": "Admin123!ChangeMe"
+}
+
+### 1.3 Login Usuario estándar
+# @name loginUser
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "ana.garcia@todoslice.dev",
+  "password": "Password123!"
+}
+
+### 1.4 Refrescar Access Token (con rotación de Refresh Token)
+# @name refreshSession
+POST {{baseUrl}}/api/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+### 1.5 Revocar Refresh Token (requiere estar autenticado)
+POST {{baseUrl}}/api/auth/revoke
+Authorization: Bearer {{userToken}}
+Content-Type: application/json
+
+{
+  "refreshToken": "{{userRefreshToken}}"
+}
+
+# ==============================================================================
+# 2. ROLES Y PERMISOS (requiere permiso: roles:gestionar)
+# ==============================================================================
+
+### 2.1 Listar catálogo de permisos agrupados por módulo
+GET {{baseUrl}}/api/permisos
+Authorization: Bearer {{token}}
+
+### 2.2 Listar todos los roles con conteo de usuarios y permisos
+GET {{baseUrl}}/api/roles
+Authorization: Bearer {{token}}
+
+### 2.3 Crear un rol personalizado
+# @name crearRol
+POST {{baseUrl}}/api/roles
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "nombre": "Supervisor",
+  "descripcion": "Puede consultar tareas de todos los usuarios y ver el listado de usuarios."
+}
+
+### 2.4 Actualizar nombre y descripción de un rol
+PUT {{baseUrl}}/api/roles/{{rolId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "nombre": "Supervisor General",
+  "descripcion": "Rol con visibilidad global de tareas y usuarios."
+}
+
+### 2.5 Asignar permisos a un rol (reemplaza permisos y revoca refresh tokens de sus usuarios)
+PUT {{baseUrl}}/api/roles/{{rolId}}/permisos
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "permisoIds": [
+    "{{permisoId1}}",
+    "{{permisoId2}}"
+  ]
+}
+
+### 2.6 Eliminar un rol personalizado (falla con 409 si es sistema o tiene usuarios)
+DELETE {{baseUrl}}/api/roles/{{rolId}}
+Authorization: Bearer {{token}}
+
+# ==============================================================================
+# 3. USUARIOS (/api/usuarios/me y /api/admin/usuarios)
+# ==============================================================================
+
+### 3.1 Obtener perfil del usuario autenticado
+GET {{baseUrl}}/api/usuarios/me
+Authorization: Bearer {{token}}
+
+### 3.2 Listar usuarios paginados con filtros opcionales (permiso: usuarios:leer)
+GET {{baseUrl}}/api/admin/usuarios?activo=true&search=ana&page=1&pageSize=10
+Authorization: Bearer {{token}}
+
+### 3.3 Obtener detalle de usuario por Id (permiso: usuarios:leer)
+GET {{baseUrl}}/api/admin/usuarios/{{usuarioId}}
+Authorization: Bearer {{token}}
+
+### 3.4 Actualizar nombre y email de un usuario (permiso: usuarios:gestionar)
+PUT {{baseUrl}}/api/admin/usuarios/{{usuarioId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "nombre": "Ana García López",
+  "email": "ana.garcia.lopez@todoslice.dev"
+}
+
+### 3.5 Asignar rol a un usuario (revoca sus refresh tokens activos)
+PATCH {{baseUrl}}/api/admin/usuarios/{{usuarioId}}/rol
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "rolId": "{{rolId}}"
+}
+
+### 3.6 Activar o desactivar cuenta de usuario (impide auto-desactivarse; revoca refresh tokens al desactivar)
+PATCH {{baseUrl}}/api/admin/usuarios/{{usuarioId}}/estado
+Authorization: Bearer {{token}}
+
+# ==============================================================================
+# 4. TODOS (/api/todos y /api/admin/todos)
+# ==============================================================================
+
+### 4.1 Crear tarea (permiso: todos:crear)
+# @name crearTodo
+POST {{baseUrl}}/api/todos
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "titulo": "Documentar arquitectura vertical slice",
+  "descripcion": "Completar diagrama de flujo y checklist en ARCHITECTURE.md"
+}
+
+### 4.2 Listar tareas propias con filtros, búsqueda ILike y paginación (permiso: todos:leer)
+GET {{baseUrl}}/api/todos?completada=false&search=arquitectura&page=1&pageSize=10
+Authorization: Bearer {{token}}
+
+### 4.3 Obtener tarea propia por Id (permiso: todos:leer)
+GET {{baseUrl}}/api/todos/{{todoId}}
+Authorization: Bearer {{token}}
+
+### 4.4 Actualizar tarea propia (permiso: todos:actualizar)
+PUT {{baseUrl}}/api/todos/{{todoId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "titulo": "Documentar arquitectura vertical slice (.NET 9)",
+  "descripcion": "Incluir flujo HTTP, políticas dinámicas y guía de 4 pasos"
+}
+
+### 4.5 Alternar estado completada/pendiente (permiso: todos:actualizar)
+PATCH {{baseUrl}}/api/todos/{{todoId}}/estado
+Authorization: Bearer {{token}}
+
+### 4.6 Eliminar tarea propia (permiso: todos:eliminar)
+DELETE {{baseUrl}}/api/todos/{{todoId}}
+Authorization: Bearer {{token}}
+
+### 4.7 Listar tareas de todos los usuarios (permiso: todos:leer-todos)
+GET {{baseUrl}}/api/admin/todos?page=1&pageSize=10
+Authorization: Bearer {{token}}
+
+### 4.8 Listar tareas filtradas por usuarioId (permiso: todos:leer-todos)
+GET {{baseUrl}}/api/admin/todos?usuarioId={{usuarioId}}&completada=false&page=1&pageSize=10
+Authorization: Bearer {{token}}
