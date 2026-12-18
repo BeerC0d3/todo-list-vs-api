@@ -131,7 +131,20 @@ Authorization: Bearer {{token}}
 GET {{baseUrl}}/api/admin/usuarios/{{usuarioId}}
 Authorization: Bearer {{token}}
 
-### 3.4 Actualizar nombre y email de un usuario (permiso: usuarios:gestionar)
+### 3.4 Crear usuario desde administración (permiso: usuarios:gestionar)
+POST {{baseUrl}}/api/admin/usuarios
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "nombre": "Carlos Méndez",
+  "email": "carlos.mendez@todoslice.dev",
+  "password": "Password123!",
+  "rolId": "{{rolId}}",
+  "activo": true
+}
+
+### 3.5 Actualizar nombre y email de un usuario (permiso: usuarios:gestionar)
 PUT {{baseUrl}}/api/admin/usuarios/{{usuarioId}}
 Authorization: Bearer {{token}}
 Content-Type: application/json

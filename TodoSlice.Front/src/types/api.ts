@@ -88,6 +88,14 @@ export interface UsuarioDetail extends UsuarioListItem {
   permisos: string[];
 }
 
+export interface CreateUsuarioRequest {
+  nombre: string;
+  email: string;
+  password: string;
+  rolId: string;
+  activo: boolean;
+}
+
 export interface UpdateUsuarioRequest {
   nombre: string;
   email: string;

@@ -4,10 +4,23 @@
       <div>
         <div class="text-h5 ts-title">Gestión de Usuarios</div>
         <div class="text-caption ts-muted">
-          Consulta, edita datos, asigna roles o activa/desactiva cuentas de usuario.
+          Crea, edita datos, asigna roles o activa/desactiva cuentas de usuario.
         </div>
       </div>
-      <span class="ts-count-pill">{{ totalCount }} usuarios</span>
+
+      <div class="row items-center q-gutter-sm">
+        <span class="ts-count-pill">{{ totalCount }} usuarios</span>
+        <q-btn
+          v-if="canManage && roles.length > 0"
+          color="primary"
+          unelevated
+          no-caps
+          icon="person_add"
+          label="Nuevo Usuario"
+          style="border-radius: 12px"
+          @click="openCreate"
+        />
+      </div>
     </div>
 
     <!-- Filtros -->
@@ -268,66 +281,13 @@
       </q-card>
     </q-dialog>
 
-    <!-- Modal Editar Usuario (PUT /api/admin/usuarios/{id}) -->
-    <q-dialog v-model="editDialogOpen">
-      <q-card class="ts-card q-pa-sm" style="width: 460px; max-width: 94vw">
-        <q-card-section class="row items-center justify-between q-pb-sm">
-          <div class="text-h6 ts-title">Editar Usuario</div>
-          <q-btn flat round dense icon="close" color="grey-7" v-close-popup />
-        </q-card-section>
-
-        <q-card-section>
-          <q-banner v-if="modalError" rounded dense class="bg-red-1 text-primary q-mb-md">
-            <template #avatar><q-icon name="error_outline" color="primary" /></template>
-            {{ modalError }}
-          </q-banner>
-
-          <q-form class="q-gutter-md" @submit.prevent="submitEdit">
-            <div>
-              <div class="text-caption text-weight-medium q-mb-xs">Nombre *</div>
-              <q-input
-                v-model="editForm.nombre"
-                outlined
-                dense
-                class="ts-form-input"
-                :rules="[
-                  (v) => !!v?.trim() || 'El nombre es obligatorio.',
-                  (v) => v.trim().length <= 100 || 'Máximo 100 caracteres.',
-                ]"
-              />
-            </div>
-
-            <div>
-              <div class="text-caption text-weight-medium q-mb-xs">Correo electrónico *</div>
-              <q-input
-                v-model="editForm.email"
-                outlined
-                dense
-                type="email"
-                class="ts-form-input"
-                :rules="[
-                  (v) => !!v?.trim() || 'El correo electrónico es obligatorio.',
-                  (v) => /.+@.+\..+/.test(v) || 'Correo electrónico no válido.',
-                ]"
-              />
-            </div>
-
-            <div class="row justify-end q-gutter-sm q-pt-sm">
-              <q-btn flat no-caps label="Cancelar" color="grey-7" v-close-popup />
-              <q-btn
-                type="submit"
-                color="primary"
-                unelevated
-                no-caps
-                style="border-radius: 10px"
-                label="Guardar cambios"
-                :loading="saving"
-              />
-            </div>
-          </q-form>
-        </q-card-section>
-      </q-card>
-    </q-dialog>
+    <!-- Modal Crear / Editar Usuario (POST / PUT /api/admin/usuarios) -->
+    <UserFormDialog
+      v-model="userFormOpen"
+      :user="targetUser"
+      :roles="roles"
+      @saved="onUserSaved"
+    />
 
     <!-- Modal Asignar Rol (PATCH /api/admin/usuarios/{id}/rol) -->
     <q-dialog v-model="roleDialogOpen">
@@ -383,7 +343,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useQuasar, type QTableColumn } from 'quasar';
 import { useAuthStore } from '@/stores/authStore';
 import { usuarioService } from '@/services/usuarioService';
@@ -397,6 +357,7 @@ import {
 import { formatDateTime } from '@/utils/formatters';
 import { parseApiError } from '@/utils/errorHandler';
 import UserAvatar from '@/components/UserAvatar.vue';
+import UserFormDialog from '@/components/UserFormDialog.vue';
 
 const $q = useQuasar();
 const authStore = useAuthStore();
@@ -405,7 +366,6 @@ const usuarios = ref<UsuarioListItem[]>([]);
 const roles = ref<RolItem[]>([]);
 const loading = ref(false);
 const saving = ref(false);
-const modalError = ref('');
 
 const search = ref('');
 const selectedRolId = ref<string | null>(null);
@@ -419,9 +379,8 @@ const detailDialogOpen = ref(false);
 const loadingDetail = ref(false);
 const detailUser = ref<UsuarioDetail | null>(null);
 
-const editDialogOpen = ref(false);
+const userFormOpen = ref(false);
 const targetUser = ref<UsuarioListItem | null>(null);
-const editForm = reactive({ nombre: '', email: '' });
 
 const roleDialogOpen = ref(false);
 const assignedRolId = ref<string | null>(null);
@@ -505,33 +464,20 @@ async function openDetail(id: string): Promise<void> {
   }
 }
 
-function openEdit(user: UsuarioListItem): void {
-  targetUser.value = user;
-  editForm.nombre = user.nombre;
-  editForm.email = user.email;
-  modalError.value = '';
-  editDialogOpen.value = true;
+function openCreate(): void {
+  targetUser.value = null;
+  userFormOpen.value = true;
 }
 
-async function submitEdit(): Promise<void> {
-  if (!targetUser.value) return;
-  saving.value = true;
-  modalError.value = '';
-  try {
-    await usuarioService.update(targetUser.value.id, {
-      nombre: editForm.nombre.trim(),
-      email: editForm.email.trim(),
-    });
-    $q.notify({ type: 'positive', message: 'Usuario actualizado correctamente.' });
-    editDialogOpen.value = false;
-    await loadUsuarios();
-    if (targetUser.value.id === authStore.user?.id) {
-      await authStore.fetchProfile();
-    }
-  } catch (error) {
-    modalError.value = parseApiError(error, 'No se pudo actualizar el usuario.').message;
-  } finally {
-    saving.value = false;
+function openEdit(user: UsuarioListItem): void {
+  targetUser.value = user;
+  userFormOpen.value = true;
+}
+
+async function onUserSaved(savedUserId?: string): Promise<void> {
+  await loadUsuarios();
+  if (savedUserId && savedUserId === authStore.user?.id) {
+    await authStore.fetchProfile();
   }
 }
 

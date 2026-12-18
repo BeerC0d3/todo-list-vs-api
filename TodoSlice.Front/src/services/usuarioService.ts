@@ -2,6 +2,7 @@ import { api } from './http';
 import type {
   AssignRolRequest,
   AssignRolResponse,
+  CreateUsuarioRequest,
   PaginatedList,
   ToggleUsuarioStatusResponse,
   UpdateUsuarioRequest,
@@ -41,6 +42,11 @@ export const usuarioService = {
 
   async getById(id: string): Promise<UsuarioDetail> {
     const { data } = await api.get<UsuarioDetail>(`/api/admin/usuarios/${id}`);
+    return data;
+  },
+
+  async create(payload: CreateUsuarioRequest): Promise<UsuarioListItem> {
+    const { data } = await api.post<UsuarioListItem>('/api/admin/usuarios', payload);
     return data;
   },
 
